@@ -157,7 +157,12 @@ module tb;
     else $assertoff(0, dut.gen_lockstep.u_cheriot_mem_sys_lockstep);
   end
 
-  bit check_epmp_smoke = $test$plusargs("cms_check_epmp_smoke");
+  bit check_epmp_smoke;
+  initial begin
+    uvm_cmdline_processor cmdline = uvm_cmdline_processor::get_inst();
+    string args[$];
+    check_epmp_smoke = cmdline.get_arg_matches("+cms_check_epmp_smoke", args) != 0;
+  end
   `ASSERT(CoredHostIdle_A, check_epmp_smoke |-> !cored_h_tl_if.h2d.a_valid, clk, !rst_n)
   `ASSERT(TbreHostIdle_A, check_epmp_smoke |-> !tbre_h_tl_if.h2d.a_valid, clk, !rst_n)
   `ASSERT(MetaSramHostIdle_A, check_epmp_smoke |-> !meta_tl_if.h2d.a_valid, clk, !rst_n)

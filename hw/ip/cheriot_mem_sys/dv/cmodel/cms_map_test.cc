@@ -29,7 +29,7 @@ int main() {
            check_tag(eg, 0x100000ff, 0x8c00, 31) &&
            check_tag(eg, 0x10000100, 0x8c04, 0) &&
            check_tag(small, 0x30000000, 0x100, 0) &&
-           check_tag(small, 0x10000000, 0x180, 0) &&
-           !eg.tagged(0x10030000) && !eg.tagged(0x30200000) &&
-           !small.tagged(0x10004000) && !small.tagged(0x30002000));
+           check_tag(small, 0x10000000, 0x180, 0) && !eg.tagged(0x10030000) &&
+           !eg.tagged(0x30200000) && !small.tagged(0x10004000) &&
+           !small.tagged(0x30002000));
 }

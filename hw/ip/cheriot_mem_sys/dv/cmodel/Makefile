@@ -1,3 +1,7 @@
+# Copyright lowRISC contributors (OpenTitan project).
+# Licensed under the Apache License, Version 2.0, see LICENSE for details.
+# SPDX-License-Identifier: Apache-2.0
+
 # The CHERIoT memory subsystem's reference model (README.md).
 #   make test   unit test of cms_core.h (every scenario, and a wrong response each must flag)
 #   make lib    libcms_cmodel.so for DPI (cms_dpi.cc), with cms_cmodel_pkg.sv

@@ -26,6 +26,8 @@ class cheriot_mem_sys_env extends cip_base_env #(
   `uvm_component_new
 
   function void build_phase(uvm_phase phase);
+    uvm_cmdline_processor cmdline = uvm_cmdline_processor::get_inst();
+    string args[$];
     super.build_phase(phase);
     if (cfg.negative_test()) begin
       cheriot_mem_sys_negcheck_catcher catcher = new("negcheck_catcher");
@@ -56,7 +58,7 @@ class cheriot_mem_sys_env extends cip_base_env #(
       m_ref_model.cfg = cfg;
     end
     // The debug print of the meta SRAM routing (+cms_meta_trace).
-    if ($test$plusargs("cms_meta_trace")) begin
+    if ((cmdline.get_arg_matches("+cms_meta_trace", args) != 0)) begin
       m_meta_monitor = cheriot_mem_sys_meta_monitor::type_id::create("m_meta_monitor", this);
       if (!uvm_config_db#(virtual cheriot_mem_sys_meta_if)::get(this, "", "meta_vif",
                                                                m_meta_monitor.vif))

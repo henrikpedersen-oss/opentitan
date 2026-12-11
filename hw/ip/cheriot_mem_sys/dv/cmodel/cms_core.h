@@ -35,8 +35,8 @@
 // Cycle timing (REQ_CMS_07, the "add no cycle" rows) is the bench's to check,
 // not this transaction-level model's.
 
-#ifndef CMS_CORE_H_
-#define CMS_CORE_H_
+#ifndef OPENTITAN_HW_IP_CHERIOT_MEM_SYS_DV_CMODEL_CMS_CORE_H_
+#define OPENTITAN_HW_IP_CHERIOT_MEM_SYS_DV_CMODEL_CMS_CORE_H_
 
 #include <cstdint>
 #include <cstdio>
@@ -1038,4 +1038,4 @@ class Model {
 
 }  // namespace cms
 
-#endif  // CMS_CORE_H_
+#endif  // OPENTITAN_HW_IP_CHERIOT_MEM_SYS_DV_CMODEL_CMS_CORE_H_
