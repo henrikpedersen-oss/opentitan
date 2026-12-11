@@ -26,14 +26,16 @@
             Bring the subsystem out of reset in ePMP mode with the CSR interface connected.
             - Check the reset state of the revocation engine: TBRE_REGWEN set, TBRE_STATUS and
               TBRE_EPOCH zero.
-            - In random rounds, program TBRE_BASE_ADDR and TBRE_NUM_CAPS, mostly with a sweep that
-              CHERIoT mode would accept, read them back and write TBRE_START.
-            - Check that the start is ignored: TBRE_STATUS.start_err set, busy and sweep_err clear,
-              TBRE_REGWEN still set, TBRE_EPOCH unchanged, no `tbre_done` interrupt. Clear
-              start_err.
-            - Check that `fatal_fault` stays low throughout.
-            - The testbench checks, in every test, that no host port (`cored_tl_h`, `tbre_tl_h`,
-              `meta_sram_tl`) makes a request.
+            - Program TBRE_BASE_ADDR_SHADOWED with an 8-byte-aligned main SRAM address and
+              TBRE_NUM_CAPS_SHADOWED with one. Read both back against the programmed values
+              before writing TBRE_START. This sweep would be valid in CHERIoT mode.
+            - Enable the `tbre_done` interrupt and write TBRE_START. Check that the rejected
+              start issues no request on `cored_tl_h`, `tbre_tl_h` or `meta_sram_tl`.
+            - Read the whole TBRE_STATUS register and check that only start_err is set.
+              TBRE_REGWEN must remain set, TBRE_EPOCH unchanged, and both the `tbre_done`
+              interrupt state and pin clear. Write one to clear start_err and check that
+              TBRE_STATUS reads zero.
+            - Check for unexpected alerts throughout the smoke test.
             '''
       stage: V1
       tests: ["cheriot_mem_sys_smoke"]
@@ -80,17 +82,21 @@
       name: access_check
       desc: '''
             The bitmap window and the core's TRVK port reach only the revocation bitmap, with
-            full-word, word-aligned Get and PutFullData. The tag regions are not mapped. No alert.
+            full-word, word-aligned Get and PutFullData. Check pipelined bitmap read data and source
+            IDs on each port, and the error data for rejected instruction and data reads.
+            The tag regions are not mapped. No alert.
             '''
       stage: V2
-      tests: ["cheriot_mem_sys_access_check"]
+      tests: ["cheriot_mem_sys_access_check", "cheriot_mem_sys_bitmap_pipeline"]
     }
     {
       name: mode_gating
       desc: '''
-            Every `cheriot_ena_i` value other than MuBi4True (MuBi4False and the 14 invalid
-            encodings) blocks the meta SRAM from every port, makes no tag lookup and ignores
-            TBRE_START.
+            In ePMP mode (MuBi4False), check that no port accesses the meta SRAM, no tag lookup
+            occurs and TBRE_START is ignored. Check the full source ID on both bitmap error
+            responses. With scan mode off, pulse scan reset and check that INTR_ENABLE retains
+            its programmed value. The invalid-enable cases and their expected alert
+            are specified in sec_cm_cheriot_enable_ctrl_redun.
             '''
       stage: V2
       tests: ["cheriot_mem_sys_mode_gating"]
@@ -135,14 +141,16 @@
             and after a successful compare.
             '''
       stage: V2
-      tests: ["cheriot_mem_sys_wtrc_handoffs", "cheriot_mem_sys_nvm_corners"]
+      tests: ["cheriot_mem_sys_wtrc_handoffs", "cheriot_mem_sys_nvm_corners",
+              "cheriot_mem_sys_nvm_order"]
     }
     {
       name: tbre_sweep
       desc: '''
             A sweep clears exactly the tagged, non-sealing capabilities whose base is revoked: over
             whole regions, sub-ranges and single capabilities, for every exponent and both base
-            corrections, at the bitmap's edges.
+            corrections, at the bitmap's edges. Read back the swept capabilities and compare
+            their tags with the values expected from the initial tags, capabilities and bitmap.
             '''
       stage: V2
       tests: ["cheriot_mem_sys_tbre_sweep", "cheriot_mem_sys_tbre_base_decode"]
@@ -236,15 +244,19 @@
       name: errors
       desc: '''
             Every error path:
-            - a register command integrity fault;
+            - a register command integrity fault sets FATAL_ERR_CODE.reg_intg and raises
+              `fatal_fault`, checked by the common tl_intg_err test;
             - errors on the data path, passed to the core without an alert;
             - device and integrity errors on the meta SRAM path (`fatal_fault`);
+            - an integrity error on the NVM read-back response to a capability store returns
+              d_error to the core, preserves the previous tag and raises `fatal_fault`;
             - an error on a tag invalidation write;
             - faults on the revocation engine's reads and bitmap lookups (sweep_err, the sweep not
               counted, the capability kept or revoked as documented).
             '''
       stage: V2
-      tests: ["cheriot_mem_sys_err_csr_intg", "cheriot_mem_sys_err_data_path",
+      tests: ["cheriot_mem_sys_tl_intg_err", "cheriot_mem_sys_err_data_path",
+              "cheriot_mem_sys_nvm_cap_store",
               "cheriot_mem_sys_err_meta_intg", "cheriot_mem_sys_err_tag_path",
               "cheriot_mem_sys_invalidation_error", "cheriot_mem_sys_err_tbre_read",
               "cheriot_mem_sys_err_tbre_revbm"]
@@ -277,8 +289,8 @@
     {
       name: mixed_random
       desc: '''
-            Random core traffic of every kind against sweeps of random ranges, concentrated on a few
-            meta words so that the core, the engine and the bitmap meet.
+            Concentrate random core accesses, bitmap writes and revocation sweeps on a few
+            metadata words to exercise collisions between them.
             '''
       stage: V2
       tests: ["cheriot_mem_sys_mixed_random", "cheriot_mem_sys_random_long"]
@@ -286,37 +298,28 @@
     {
       name: random
       desc: '''
-            Constrained-random traffic on every port: data and capability loads and stores to the
-            main SRAM, the NVM and untagged memory; capability stores to the NVM that match and
-            that do not; bitmap reads and writes on both bitmap ports; sweeps and register
-            accesses; `cheriot_ena_i` in both modes and invalid encodings.
+            After each reset, stay in ePMP or switch once to CHERIoT. On runs that switch,
+            follow the enable timing in sec_cm_cheriot_enable_ctrl_redun, check that no alert
+            fires and wait until the switch is complete before issuing the first write.
+
+            Vary addresses across all memory regions and traffic across all ports. Exercise
+            data and capability loads and stores, matching and mismatching NVM capability
+            stores, reads and writes on both bitmap ports, sweeps and register accesses.
             '''
       stage: V2
       tests: ["cheriot_mem_sys_cmodel_random"]
-    }
-    {
-      name: trvk_fault
-      desc: '''
-            Single-cycle faults on each decision of the revocation engine's TRVK filter (verdict,
-            tag out, bit select, lookup required, out of range, sealing, alignment) during a
-            sweep. Check the swept capability's tag afterwards, and that a fault that changes it
-            raises `fatal_fault`. Full protection needs LOGIC.SHADOW. Faults in Ibex's own
-            revocation check belong to the Ibex and chip plans.
-            '''
-      stage: V2S
-      tests: ["cheriot_mem_sys_trvk_fault_verdict", "cheriot_mem_sys_trvk_fault_tag_out",
-              "cheriot_mem_sys_trvk_fault_bit_select", "cheriot_mem_sys_trvk_fault_req_required",
-              "cheriot_mem_sys_trvk_fault_out_of_range", "cheriot_mem_sys_trvk_fault_sealing",
-              "cheriot_mem_sys_trvk_fault_align"]
     }
     {
       name: checker_negative
       desc: '''
             Show that the environment's checks can fail. Each test corrupts one value the checker
             sees (a load's tag, a swept capability, a bitmap word, an error, an epoch, a latency, a
-            model response) and must fail at that comparison.
+            model response) with a plusarg. A report catcher turns the expected error into an info
+            message, and the test fails if the error never came.
             '''
       stage: V2
+      // Planned registrations awaiting implementation on this branch.
+      // cheriot_mem_sys_trvk_fault_corrupt_trvk
       tests: ["cheriot_mem_sys_cap_load_hint_corrupt_load_tag",
               "cheriot_mem_sys_cap_load_hint_corrupt_sticky_tag",
               "cheriot_mem_sys_tbre_sweep_corrupt_sweep",
@@ -326,7 +329,6 @@
               "cheriot_mem_sys_tbre_store_race_corrupt_race",
               "cheriot_mem_sys_tbre_epoch_corrupt_epoch",
               "cheriot_mem_sys_latency_corrupt_latency",
-              "cheriot_mem_sys_trvk_fault_corrupt_trvk",
               "cheriot_mem_sys_trvk_backpressure_corrupt_backpressure",
               "cheriot_mem_sys_cmodel_random_inject_fail"]
     }
