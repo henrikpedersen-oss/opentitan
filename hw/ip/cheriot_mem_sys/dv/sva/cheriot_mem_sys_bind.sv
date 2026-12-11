@@ -163,8 +163,8 @@ module cheriot_mem_sys_bind;
     .start_while_busy  (cheriot_mem_sys.regs_tl_d_i.a_valid &&
                         cheriot_mem_sys.regs_tl_d_o.a_ready && tbre_active &&
                         cheriot_mem_sys.regs_tl_d_i.a_opcode != tlul_pkg::Get &&
-                        cheriot_mem_sys.regs_tl_d_i.a_address[cheriot_mem_sys_reg_pkg::RegsAw-1:0] ==
-                        cheriot_mem_sys_reg_pkg::CHERIOT_MEM_SYS_TBRE_START_OFFSET),
+                        cheriot_mem_sys.regs_tl_d_i.a_address[cheriot_mem_sys_reg_pkg::RegsAw-1:0]
+                            == cheriot_mem_sys_reg_pkg::CHERIOT_MEM_SYS_TBRE_START_OFFSET),
     .tbre_done         (tbre_done),
     // An error earlier in the sweep, or in its last cycle
     .sweep_err         (tbre_failed_q || tbre_sweep_err),
