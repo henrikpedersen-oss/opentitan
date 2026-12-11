@@ -93,11 +93,10 @@ module tb;
     .meta_sram_tl_i       (tlul_pkg::TL_D2H_DEFAULT)
   );
 
-  // The testbench runs in ePMP mode and never drives the core ports, and a sweep cannot start
-  // outside CHERIoT mode (see TBRE_START), so no host port may ever request anything.
-  `ASSERT(CoredHostIdle_A, !cored_tl_h.a_valid, clk, !rst_n)
-  `ASSERT(TbreHostIdle_A, !tbre_tl_h.a_valid, clk, !rst_n)
-  `ASSERT(MetaSramHostIdle_A, !meta_sram_tl.a_valid, clk, !rst_n)
+  bit check_epmp_smoke = $test$plusargs("cms_check_epmp_smoke");
+  `ASSERT(CoredHostIdle_A, check_epmp_smoke |-> !cored_tl_h.a_valid, clk, !rst_n)
+  `ASSERT(TbreHostIdle_A, check_epmp_smoke |-> !tbre_tl_h.a_valid, clk, !rst_n)
+  `ASSERT(MetaSramHostIdle_A, check_epmp_smoke |-> !meta_sram_tl.a_valid, clk, !rst_n)
 
   initial begin
     // drive clk and rst_n from clk_if

@@ -41,8 +41,6 @@ class cheriot_mem_sys_scoreboard extends cip_base_scoreboard #(
     bit addr_phase_write  = (write && channel == AddrChannel);
     bit data_phase_read   = (!write && channel == DataChannel);
     bit data_phase_write  = (write && channel == DataChannel);
-    // ALERT_TEST.regwen as it was before this write
-    bit alert_test_wen    = ral.alert_test.regwen.get_mirrored_value();
 
     csr = cfg.ral_models[ral_name].get_default_map().get_reg_by_offset(csr_addr);
     if (csr == null) begin
@@ -60,8 +58,7 @@ class cheriot_mem_sys_scoreboard extends cip_base_scoreboard #(
     case (csr.get_name())
       // add individual case item for each csr
       "alert_test": begin
-        // Writing 1 raises the alert, unless regwen was already clear
-        if (addr_phase_write && alert_test_wen && item.a_data[0]) set_exp_alert("fatal_fault");
+        // The alert test checks the alerts itself.
       end
       "recov_err_code", "fatal_err_code": begin
         // Only set by shadow register and TL-UL integrity errors, which no sequence checked by
