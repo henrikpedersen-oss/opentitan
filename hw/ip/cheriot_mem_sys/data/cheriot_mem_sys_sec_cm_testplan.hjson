@@ -28,13 +28,13 @@
       desc: '''
             Verify the countermeasure(s) BUS.INTEGRITY.
 
-            Integrity faults on the register port, the meta SRAM responses, the revocation
-            engine's reads and bitmap lookups, and the commands of capability stores to the NVM
-            are detected and raise `fatal_fault` as documented. End-to-end protection also relies
-            on LOGIC.SHADOW.
+            The common tl_intg_err test checks register command integrity. Check integrity
+            faults separately on meta SRAM responses, revocation engine reads and bitmap
+            lookups, and NVM capability store commands and read-back responses. Each must
+            raise `fatal_fault`. End-to-end protection also relies on LOGIC.SHADOW.
             '''
       stage: V2S
-      tests: ["cheriot_mem_sys_tl_intg_err", "cheriot_mem_sys_err_csr_intg",
+      tests: ["cheriot_mem_sys_tl_intg_err", "cheriot_mem_sys_nvm_cap_store",
               "cheriot_mem_sys_err_meta_intg", "cheriot_mem_sys_err_tbre_read",
               "cheriot_mem_sys_err_tbre_revbm", "cheriot_mem_sys_err_cmd_intg"]
     }
@@ -43,15 +43,26 @@
       desc: '''
             Verify the countermeasure(s) LOGIC.SHADOW.
 
-            Corrupt an output of the main copy, or an input of the second copy while it is in use,
-            for one cycle, and check that the lockstep comparison raises the `fatal_fault` alert.
+            With SecLockstep enabled, corrupt an output of the main copy or an active input of
+            the second copy for one cycle. Check that the lockstep comparison raises `fatal_fault`
+            when the compared outputs diverge.
             Assertions inside the second copy are disabled while it is corrupted. Without a
             corruption, including the cycles after reset, the alert must not fire.
+
+            The planned block tests exercise the revocation engine's TRVK filter during a
+            sweep. Check that a fault in one copy raises `fatal_fault` when the compared outputs
+            diverge. Cover the verdict, output tag, bit selection, lookup requirement, range,
+            sealing and alignment decisions. The tbre_sweep testpoint checks the resulting
+            tags for a fault-free sweep. Ibex's own revocation check belongs to the Ibex and
+            chip plans.
             '''
       stage: V2S
       // The chip-level testpoint chip_sw_cheriot_mem_sys_lockstep_glitch is to cover this with
       // traffic on every port.
-      tests: []
+      tests: ["cheriot_mem_sys_trvk_fault_verdict", "cheriot_mem_sys_trvk_fault_tag_out",
+              "cheriot_mem_sys_trvk_fault_bit_select", "cheriot_mem_sys_trvk_fault_req_required",
+              "cheriot_mem_sys_trvk_fault_out_of_range", "cheriot_mem_sys_trvk_fault_sealing",
+              "cheriot_mem_sys_trvk_fault_align"]
     }
     {
       name: sec_cm_tbre_config_shadow
@@ -75,8 +86,9 @@
       desc: '''
             Verify the countermeasure(s) INTERSIG.MUBI.
 
-            All 15 `cheriot_ena_i` values other than MuBi4True select ePMP mode: no tag lookup, no
-            meta SRAM access, starts ignored.
+            Only MuBi4True enables CHERIoT. The mode_gating testpoint checks ePMP behavior
+            with MuBi4False. The 14 invalid main-enable encodings and the lockstep alert are
+            checked together in sec_cm_cheriot_enable_ctrl_redun.
             '''
       stage: V2S
       tests: ["cheriot_mem_sys_mode_gating"]
@@ -98,13 +110,16 @@
       desc: '''
             Verify the countermeasure(s) CHERIOT_ENABLE.CTRL.REDUN.
 
-            With SecLockstep set, drive `cheriot_ena_i` and `cheriot_ena_shadow_i` with different
-            values, or one of them with an invalid value, while `cheriot_ena_cmp_i` is not
-            MuBi4False, and check that the `fatal_fault` alert is raised. Also check that the
-            enables as the mode switch in rv_core_ibex drives them raise no alert:
-            `cheriot_ena_cmp_i` on from reset and off two cycles before `cheriot_ena_i` changes,
-            the second copy's enable raised one cycle after the first copy's, and
-            `cheriot_ena_cmp_i` on again after it.
+            With SecLockstep enabled, start in ePMP with comparison enabled. Drive
+            `cheriot_ena_cmp_i` to MuBi4False two cycles before raising `cheriot_ena_i` to
+            MuBi4True. Raise `cheriot_ena_shadow_i` one cycle after the main enable. Once both
+            enables have settled, restore `cheriot_ena_cmp_i` to MuBi4True. Check that this
+            legal switch raises no alert.
+
+            In dedicated block tests, check for `fatal_fault` when the two enables disagree
+            or either encoding is invalid while comparison is active (any `cheriot_ena_cmp_i`
+            other than MuBi4False). For each invalid main enable, also check ePMP behavior:
+            no tag lookup, no meta SRAM access and an ignored TBRE_START. These tests are planned.
             '''
       stage: V2S
       // The testbench ties the three enables to MuBi4False; this needs them driven.
